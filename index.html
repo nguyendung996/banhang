@@ -131,7 +131,7 @@
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <button id="syncStatusBtn" onclick="syncWithGoogleSheets(true)" class="btn-tap px-2 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap">
+        <button id="syncStatusBtn" onclick="smartTwoWaySync(true)" class="btn-tap px-2 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap">
           <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="syncLabel">Lưu máy</span>
         </button>
@@ -652,11 +652,15 @@
         </button>
         <div id="cfgAccBody_sec1" class="hidden px-3.5 pb-3.5 pt-2 border-t border-slate-200 space-y-2.5">
           <input type="url" id="cfgGasUrl" oninput="onGasUrlInput(this.value)" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-10 px-3 rounded-xl border-2 border-slate-900 bg-white text-slate-950 text-xs font-bold" />
+          <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer bg-emerald-50 p-2 rounded-xl border border-emerald-300 text-emerald-950">
+            <input type="checkbox" id="cfgAutoTwoWaySync" onchange="onAutoTwoWaySyncToggle(this.checked)" class="w-4 h-4 accent-emerald-600" />
+            <span>🔄 Tự động đồng bộ 2 chiều giữa Máy tính & Điện thoại</span>
+          </label>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" onclick="syncWithGoogleSheets(true)" class="btn-tap h-10 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center gap-1.5">
               <span>⬆️</span> Đẩy lên Sheets
             </button>
-            <button type="button" onclick="pullFromGoogleSheets()" class="btn-tap h-10 rounded-xl bg-blue-600 text-white font-black text-xs flex items-center justify-center gap-1.5">
+            <button type="button" onclick="pullFromGoogleSheets(true)" class="btn-tap h-10 rounded-xl bg-blue-600 text-white font-black text-xs flex items-center justify-center gap-1.5">
               <span>⬇️</span> Kéo từ Sheets về
             </button>
           </div>
@@ -670,7 +674,7 @@
             </label>
           </div>
           <p class="text-[11px] font-bold opacity-75 leading-snug">
-            💡 Để chuyển toàn bộ sản phẩm & khách hàng từ Máy tính sang iPhone: Bấm <b>Tải file Backup</b> trên máy tính, gửi sang iPhone rồi bấm <b>Nạp file Backup</b> (hoặc dùng <b>Đẩy lên Sheets</b> / <b>Kéo từ Sheets về</b>).
+            💡 Khi dán cùng 1 link Apps Script trên cả <b>Máy tính</b> và <b>iPhone</b>, mỗi khi bạn mở app hoặc chốt đơn, 2 máy sẽ tự động đồng bộ dữ liệu mới nhất cho nhau.
           </p>
         </div>
       </div>
@@ -1642,6 +1646,7 @@
       const today = getTodayISO(0);
       const dateStr = today.replace(/-/g, '').slice(4);
       return {
+        updatedAt: 0,
         ui: {
           theme: 'sunlight',
           fontScale: 1.05,
@@ -1659,6 +1664,7 @@
           storeAddress: 'QL22B, Gò Dầu, Tây Ninh',
           receiptFooter: 'Cảm ơn Quý Khách! Kiểm kỹ hàng trước khi nhận.',
           gasUrl: '',
+          autoTwoWaySync: true,
           defaultAutoPromo: true,
           minMarginPercent: 10,
           expiryWarnDays: 45,
@@ -1902,8 +1908,11 @@
       }
     }
 
-    function saveAppState() {
+    function saveAppState(markModified = true) {
       try {
+        if (markModified) {
+          appState.updatedAt = Date.now();
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       } catch (e) {
         console.error('Lỗi lưu dữ liệu:', e);
@@ -1985,7 +1994,7 @@
           btn.className = 'btn-tap px-2 py-1 rounded-lg text-[11px] font-bold text-white/80 whitespace-nowrap';
         }
       });
-      saveAppState();
+      saveAppState(false);
     }
 
     function setFontScale(scale) {
@@ -2001,7 +2010,7 @@
           btn.className = 'btn-tap px-2 py-1 rounded-lg text-[11px] font-bold text-white/80 whitespace-nowrap';
         }
       });
-      saveAppState();
+      saveAppState(false);
     }
 
     function switchMainTab(tab) {
@@ -2031,7 +2040,7 @@
         renderSettingsTab();
         toggleAllSettingsAccordions(false);
       }
-      saveAppState();
+      saveAppState(false);
     }
 
     // =========================================================================
@@ -2180,7 +2189,7 @@
       renderSelectedCustomerStrip();
       renderPosProductGrid();
       renderCartBar();
-      saveAppState();
+      saveAppState(false);
     }
 
     function togglePriceTier() {
@@ -2189,7 +2198,7 @@
       renderSelectedCustomerStrip();
       renderPosProductGrid();
       renderCartBar();
-      saveAppState();
+      saveAppState(false);
     }
 
     function repriceCartItems() {
@@ -2369,20 +2378,20 @@
       appState.ui.posCategory = cat;
       renderPosCategoryPills();
       renderPosProductGrid();
-      saveAppState();
+      saveAppState(false);
     }
 
     function togglePosOnlyPromo() {
       appState.ui.posOnlyPromo = !appState.ui.posOnlyPromo;
       updatePosFilterControlsUi();
       renderPosProductGrid();
-      saveAppState();
+      saveAppState(false);
     }
 
     function onPosSortChange(val) {
       appState.ui.posSort = val || 'DEFAULT';
       renderPosProductGrid();
-      saveAppState();
+      saveAppState(false);
     }
 
     function updatePosFilterControlsUi() {
@@ -2623,7 +2632,7 @@
 
       recalculateAutoPromotions();
       renderCartBar();
-      saveAppState();
+      saveAppState(false);
       showToast(`+ ${qtyToAdd} ${unitType === 'BIG' ? prod.bigUnit : prod.smallUnit} ${prod.badgeText || prod.name}`);
     }
 
@@ -2716,7 +2725,7 @@
       if (cartModal && !cartModal.classList.contains('hidden')) {
         recalcCartModalTotals();
       }
-      saveAppState();
+      saveAppState(false);
       showToast(appState.ui.showProfitPos ? '👁️ Đã hiện lợi nhuận' : '🙈 Đã ẩn lợi nhuận');
     }
 
@@ -2858,7 +2867,7 @@
       const totals = calculateOrderTotals(appState.activeOrder);
       document.getElementById('customerPaidInput').value = totals.grandTotal;
       recalcCartModalTotals();
-      saveAppState();
+      saveAppState(false);
     }
 
     function removeCartItem(idx) {
@@ -2871,7 +2880,7 @@
       const totals = calculateOrderTotals(appState.activeOrder);
       document.getElementById('customerPaidInput').value = totals.grandTotal;
       recalcCartModalTotals();
-      saveAppState();
+      saveAppState(false);
     }
 
     function setCartDiscountMode(mode) {
@@ -2989,7 +2998,7 @@
       appState.activeOrder.discountValue = 0;
       btn.dataset.confirming = '0';
       btn.textContent = '🗑️ Xóa đơn';
-      saveAppState();
+      saveAppState(false);
       closeCartModal();
       renderCartBar();
       showToast('Đã xóa sạch giỏ hàng hiện tại');
@@ -3548,6 +3557,7 @@
       });
 
       saveAppState();
+      autoSyncIfConfigured();
       openCrmProfileModal(c.id);
       renderCrmTab();
       renderSelectedCustomerStrip();
@@ -3576,7 +3586,7 @@
         renderLoadoutList();
       }
       if (sub === 'warehouse') renderWarehouseList();
-      saveAppState();
+      saveAppState(false);
     }
 
     // --- 8A. ĐỐI SOÁT CUỐI CHUYẾN ---
@@ -3741,6 +3751,7 @@
     function updateActualReturnedStock(prodId, val) {
       appState.trip.actualReturnedSmall[prodId] = Math.max(0, Number(val) || 0);
       saveAppState();
+      autoSyncIfConfigured();
       renderReconcileTab();
     }
 
@@ -3779,6 +3790,7 @@
       }
       appState.trip.vanLoadedSmall[prodId] = targetLoaded;
       saveAppState();
+      autoSyncIfConfigured();
       renderReconcileTab();
       renderLoadoutList();
       renderPosProductGrid();
@@ -3803,6 +3815,7 @@
         }
       });
       saveAppState();
+      autoSyncIfConfigured();
       renderLoadoutList();
       renderReconcileTab();
       renderPosProductGrid();
@@ -3813,6 +3826,7 @@
       if (appState.trip.gifts[idx]) {
         appState.trip.gifts[idx].actualReturnedQty = Math.max(0, Number(val) || 0);
         saveAppState();
+        autoSyncIfConfigured();
       }
     }
 
@@ -3824,6 +3838,7 @@
         g.actualReturnedQty = Math.max(0, (Number(g.loadedQty) || 0) - (Number(g.givenQty) || 0));
       });
       saveAppState();
+      autoSyncIfConfigured();
       renderReconcileTab();
       showToast('✓ Đã điền khớp số liệu lý thuyết');
     }
@@ -3873,12 +3888,14 @@
       nameInp.value = '';
       amtInp.value = '';
       saveAppState();
+      autoSyncIfConfigured();
       renderReconcileTab();
     }
 
     function removeTripExpenseItem(idx) {
       appState.trip.expenses.splice(idx, 1);
       saveAppState();
+      autoSyncIfConfigured();
       renderReconcileTab();
     }
 
@@ -3904,6 +3921,7 @@
       };
 
       saveAppState();
+      autoSyncIfConfigured();
       document.getElementById('headerTripCode').textContent = appState.trip.code;
       renderReconcileTab();
       renderPosProductGrid();
@@ -3979,6 +3997,7 @@
         });
       }
       saveAppState();
+      autoSyncIfConfigured();
       renderVanGiftsSection();
       showToast(`🎁 Đã xuất +${qty} ${unit} ${name} lên xe`);
     }
@@ -4004,12 +4023,14 @@
       g.loadedQty = Math.max(g.givenQty || 0, (Number(g.loadedQty) || 0) + delta);
       g.actualReturnedQty = Math.max(0, g.loadedQty - (Number(g.givenQty) || 0));
       saveAppState();
+      autoSyncIfConfigured();
       renderVanGiftsSection();
     }
 
     function removeVanGiftItem(idx) {
       appState.trip.gifts.splice(idx, 1);
       saveAppState();
+      autoSyncIfConfigured();
       renderVanGiftsSection();
     }
 
@@ -4081,6 +4102,7 @@
         p.warehouseSmallQty = (Number(p.warehouseSmallQty) || 0) + removeSmall;
       }
       saveAppState();
+      autoSyncIfConfigured();
       renderLoadoutList();
       renderPosProductGrid();
     }
@@ -4096,6 +4118,7 @@
         }
       });
       saveAppState();
+      autoSyncIfConfigured();
       renderLoadoutList();
       renderPosProductGrid();
       showToast(`⚡ Đã bốc nhanh mỗi mặt hàng 1 đơn vị lớn (${moved} SP) lên xe!`);
@@ -4776,6 +4799,7 @@
       }
 
       saveAppState();
+      autoSyncIfConfigured();
       closeProductModal();
       renderWarehouseList();
       renderLoadoutList();
@@ -4823,6 +4847,7 @@
       p.importDate = document.getElementById('restockImportDate').value;
       p.expiryDate = document.getElementById('restockExpiryDate').value;
       saveAppState();
+      autoSyncIfConfigured();
       closeRestockModal();
       renderWarehouseList();
       showToast('✅ Đã nhập thêm hàng vào Kho Tổng!');
@@ -4878,7 +4903,7 @@
     function toggleDashboardProfit() {
       appState.ui.showProfitDash = !appState.ui.showProfitDash;
       renderDashboard();
-      saveAppState();
+      saveAppState(false);
     }
 
     function renderDashboard(onlyCurrentTrip = false) {
@@ -5346,6 +5371,7 @@
     function renderSettingsTab() {
       const st = appState.settings;
       if (document.getElementById('cfgGasUrl')) document.getElementById('cfgGasUrl').value = st.gasUrl || '';
+      if (document.getElementById('cfgAutoTwoWaySync')) document.getElementById('cfgAutoTwoWaySync').checked = st.autoTwoWaySync !== false;
       if (document.getElementById('cfgDefaultAutoPromo')) document.getElementById('cfgDefaultAutoPromo').checked = st.defaultAutoPromo !== false;
       if (document.getElementById('cfgLowWarehouseBig')) document.getElementById('cfgLowWarehouseBig').value = st.lowStockWarehouseBig ?? 2;
       if (document.getElementById('cfgLowVanSmall')) document.getElementById('cfgLowVanSmall').value = st.lowStockVanSmall ?? 10;
@@ -5397,6 +5423,7 @@
       if (p && p.promo) {
         p.promo.type = 'NONE';
         saveAppState();
+        autoSyncIfConfigured();
         renderSettingsPromotionsList();
         renderPosProductGrid();
         showToast(`Đã tắt khuyến mãi cho ${p.name}`);
@@ -5510,6 +5537,7 @@
         progressive: document.getElementById('qpProgressive').checked
       };
       saveAppState();
+      autoSyncIfConfigured();
       closeQuickPromoModal();
       renderSettingsPromotionsList();
       renderPosProductGrid();
@@ -5561,6 +5589,7 @@
       if (nameInp) nameInp.value = '';
       if (valInp) valInp.value = '';
       saveAppState();
+      autoSyncIfConfigured();
       renderPromoGiftsInSettings();
       renderRewardTiersSettings();
       showToast(`🎁 Đã thêm quà tặng: ${name}`);
@@ -5582,12 +5611,14 @@
         }
       });
       saveAppState();
+      autoSyncIfConfigured();
       renderRewardTiersSettings();
     }
 
     function removeCatalogGiftItem(idx) {
       appState.settings.giftCatalog.splice(idx, 1);
       saveAppState();
+      autoSyncIfConfigured();
       renderPromoGiftsInSettings();
       renderRewardTiersSettings();
     }
@@ -5682,6 +5713,7 @@
       tier.giftValue = giftValue;
       tier.note = `Tặng 1 ${giftName}`;
       saveAppState();
+      autoSyncIfConfigured();
       renderRewardTiersSettings();
     }
 
@@ -5692,6 +5724,7 @@
       else tier[field] = val;
       tier.note = '';
       saveAppState();
+      autoSyncIfConfigured();
       if (field === 'type') renderRewardTiersSettings();
     }
 
@@ -5710,12 +5743,14 @@
         note: ''
       });
       saveAppState();
+      autoSyncIfConfigured();
       renderRewardTiersSettings();
     }
 
     function removeRewardTierItem(idx) {
       appState.settings.rewardTiers.splice(idx, 1);
       saveAppState();
+      autoSyncIfConfigured();
       renderRewardTiersSettings();
     }
 
@@ -5756,6 +5791,7 @@
       if (field === 'defaultDebtLimit' || field === 'autoUpgradeMinProfit') t[field] = Math.max(0, Number(val) || 0);
       else t[field] = val;
       saveAppState();
+      autoSyncIfConfigured();
     }
 
     function addCustomerTierItem() {
@@ -5767,12 +5803,14 @@
         autoUpgradeMinProfit: 800000
       });
       saveAppState();
+      autoSyncIfConfigured();
       renderCustomerTiersSettings();
     }
 
     function removeCustomerTierItem(idx) {
       appState.settings.customerTiers.splice(idx, 1);
       saveAppState();
+      autoSyncIfConfigured();
       renderCustomerTiersSettings();
     }
 
@@ -5798,18 +5836,21 @@
       }
       inp.value = '';
       saveAppState();
+      autoSyncIfConfigured();
       renderRoutePresetsSettings();
     }
 
     function removeRoutePreset(idx) {
       appState.settings.routePresets.splice(idx, 1);
       saveAppState();
+      autoSyncIfConfigured();
       renderRoutePresetsSettings();
     }
 
     function saveAllSettings() {
       const st = appState.settings;
       st.gasUrl = (document.getElementById('cfgGasUrl')?.value || '').trim();
+      st.autoTwoWaySync = document.getElementById('cfgAutoTwoWaySync')?.checked !== false;
       st.defaultAutoPromo = !!document.getElementById('cfgDefaultAutoPromo')?.checked;
       st.lowStockWarehouseBig = Math.max(0, Number(document.getElementById('cfgLowWarehouseBig')?.value) || 0);
       st.lowStockVanSmall = Math.max(0, Number(document.getElementById('cfgLowVanSmall')?.value) || 0);
@@ -5825,7 +5866,11 @@
       document.getElementById('headerStoreName').textContent = st.storeName;
       saveAppState();
       updateSyncStatusBadge();
-      showToast('💾 Đã lưu tất cả cài đặt!');
+      if (st.gasUrl) {
+        syncWithGoogleSheets(true);
+      } else {
+        showToast('💾 Đã lưu tất cả cài đặt!');
+      }
     }
 
     function updateSyncStatusBadge() {
@@ -5835,7 +5880,7 @@
       if (!dot || !lbl) return;
       if (hasUrl) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        lbl.textContent = 'Sheets tự động';
+        lbl.textContent = appState.settings.autoTwoWaySync !== false ? 'Đồng bộ 2 chiều' : 'Sheets tự động';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
         lbl.textContent = 'Lưu máy';
@@ -5848,13 +5893,22 @@
       clearTimeout(window._autoSheetsTimer);
       window._autoSheetsTimer = setTimeout(() => {
         syncWithGoogleSheets(false);
-      }, 1500);
+      }, 1200);
     }
 
     function onGasUrlInput(val) {
       appState.settings.gasUrl = (val || '').trim();
-      saveAppState();
+      saveAppState(false);
       updateSyncStatusBadge();
+    }
+
+    function onAutoTwoWaySyncToggle(checked) {
+      appState.settings.autoTwoWaySync = !!checked;
+      saveAppState(false);
+      updateSyncStatusBadge();
+      if (checked && (appState.settings.gasUrl || '').trim()) {
+        smartTwoWaySync(true);
+      }
     }
 
     function applyImportedStateObject(parsed) {
@@ -5863,14 +5917,29 @@
       }
       const def = getDefaultAppState();
       const keepGasUrl = (appState?.settings?.gasUrl || '').trim();
+      const keepAutoTwoWay = appState?.settings?.autoTwoWaySync !== false;
+      const keepTheme = appState?.ui?.theme || 'sunlight';
+      const keepFont = appState?.ui?.fontScale || 1.05;
+      const keepTab = appState?.ui?.activeTab || 'pos';
+      const keepVanSub = appState?.ui?.vanSubTab || 'reconcile';
+
       appState = {
         ...def,
         ...parsed,
-        ui: { ...def.ui, ...(parsed.ui || {}) },
+        updatedAt: Number(parsed.updatedAt) || Date.now(),
+        ui: {
+          ...def.ui,
+          ...(parsed.ui || {}),
+          theme: keepTheme,
+          fontScale: keepFont,
+          activeTab: keepTab,
+          vanSubTab: keepVanSub
+        },
         settings: {
           ...def.settings,
           ...(parsed.settings || {}),
-          gasUrl: (parsed.settings?.gasUrl || '').trim() || keepGasUrl
+          gasUrl: (parsed.settings?.gasUrl || '').trim() || keepGasUrl,
+          autoTwoWaySync: keepAutoTwoWay
         },
         trip: {
           ...def.trip,
@@ -5887,9 +5956,9 @@
           items: []
         }
       };
-      saveAppState();
-      setUiTheme(appState.ui.theme || 'sunlight');
-      setFontScale(appState.ui.fontScale || 1.05);
+      saveAppState(false);
+      setUiTheme(appState.ui.theme);
+      setFontScale(appState.ui.fontScale);
       document.getElementById('headerTripCode').textContent = appState.trip.code;
       document.getElementById('headerStoreName').textContent = appState.settings.storeName;
       updateSyncStatusBadge();
@@ -5898,14 +5967,60 @@
       renderPosCategoryPills();
       renderPosProductGrid();
       renderCartBar();
-      renderSettingsTab();
+      if (appState.ui.activeTab === 'crm') renderCrmTab();
+      if (appState.ui.activeTab === 'van') switchVanSubTab(appState.ui.vanSubTab);
+      if (appState.ui.activeTab === 'dashboard') renderDashboard();
+      if (appState.ui.activeTab === 'settings') renderSettingsTab();
+    }
+
+    let _isSyncingNow = false;
+
+    async function smartTwoWaySync(manual = false) {
+      const url = (appState?.settings?.gasUrl || '').trim();
+      if (!url) {
+        if (manual) showToast('Dữ liệu đã tự lưu trên máy. Nhập link Apps Script ở Cài Đặt để đồng bộ 2 máy.');
+        return;
+      }
+      if (_isSyncingNow) return;
+      _isSyncingNow = true;
+
+      const dot = document.getElementById('syncDot');
+      const lbl = document.getElementById('syncLabel');
+      if (lbl) lbl.textContent = 'Đang đồng bộ...';
+
+      try {
+        const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=pull&t=' + Date.now());
+        const json = await res.json();
+        const remoteData = json && json.ok && json.data ? json.data : null;
+        const remoteTime = Number(remoteData?.updatedAt) || 0;
+        const localTime = Number(appState.updatedAt) || 0;
+
+        if (remoteData && remoteTime > localTime) {
+          applyImportedStateObject(remoteData);
+          if (manual) showToast(`⬇️ Đã cập nhật dữ liệu mới từ thiết bị kia (${appState.products.length} SP)!`);
+        } else if (localTime > remoteTime) {
+          await syncWithGoogleSheets(false);
+          if (manual) showToast('⬆️ Đã đẩy bản mới nhất lên Google Sheets!');
+        } else if (manual) {
+          await syncWithGoogleSheets(false);
+          showToast('✅ Dữ liệu giữa 2 thiết bị đã khớp mới nhất!');
+        }
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        updateSyncStatusBadge();
+      } catch (e) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        updateSyncStatusBadge();
+        if (manual) showToast('⚠️ Không kéo được từ Sheets. Hãy kiểm tra mã doGet trong Apps Script!');
+      } finally {
+        _isSyncingNow = false;
+      }
     }
 
     async function syncWithGoogleSheets(manual = false) {
       const inputUrl = (document.getElementById('cfgGasUrl')?.value || '').trim();
       if (inputUrl && inputUrl !== appState.settings.gasUrl) {
         appState.settings.gasUrl = inputUrl;
-        saveAppState();
+        saveAppState(false);
         updateSyncStatusBadge();
       }
       const url = (appState.settings.gasUrl || '').trim();
@@ -5915,7 +6030,11 @@
         if (manual) showToast('Dữ liệu đã tự lưu trên máy. Nhập link Apps Script ở Cài Đặt để nối Sheets.');
         return;
       }
-      if (lbl) lbl.textContent = 'Đang đồng bộ...';
+      if (!appState.updatedAt) {
+        appState.updatedAt = Date.now();
+        saveAppState(false);
+      }
+      if (lbl) lbl.textContent = 'Đang đẩy lên...';
       try {
         await fetch(url, {
           method: 'POST',
@@ -5924,7 +6043,7 @@
           body: JSON.stringify(appState)
         });
         if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        if (lbl) lbl.textContent = 'Sheets tự động';
+        updateSyncStatusBadge();
         if (manual) showToast('☁️ Đã đẩy toàn bộ dữ liệu lên Google Sheets!');
       } catch (e) {
         if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500';
@@ -5933,18 +6052,18 @@
       }
     }
 
-    async function pullFromGoogleSheets() {
+    async function pullFromGoogleSheets(manual = true) {
       const inputUrl = (document.getElementById('cfgGasUrl')?.value || '').trim();
       if (inputUrl) {
         appState.settings.gasUrl = inputUrl;
-        saveAppState();
+        saveAppState(false);
       }
       const url = (appState.settings.gasUrl || '').trim();
       if (!url) {
-        showToast('⚠️ Vui lòng dán link Apps Script trước!');
+        if (manual) showToast('⚠️ Vui lòng dán link Apps Script trước!');
         return;
       }
-      showToast('⏳ Đang tải dữ liệu từ Google Sheets về máy...');
+      if (manual) showToast('⏳ Đang tải dữ liệu từ Google Sheets về máy...');
       try {
         const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=pull&t=' + Date.now());
         const json = await res.json();
@@ -5952,9 +6071,9 @@
           throw new Error(json?.error || 'Chưa có bản sao lưu trên Sheets hoặc chưa cập nhật mã doGet');
         }
         applyImportedStateObject(json.data);
-        showToast(`✅ Đã tải về ${appState.products.length} SP & ${appState.customers.length} khách từ Sheets!`);
+        if (manual) showToast(`✅ Đã tải về ${appState.products.length} SP & ${appState.customers.length} khách từ Sheets!`);
       } catch (e) {
-        showToast('⚠️ ' + (e.message || 'Không kéo được dữ liệu. Hãy dùng file Backup JSON!'));
+        if (manual) showToast('⚠️ ' + (e.message || 'Không kéo được dữ liệu. Hãy cập nhật mã Apps Script!'));
       }
     }
 
@@ -6017,6 +6136,16 @@
       }
     });
 
+    // Tự động kiểm tra đồng bộ 2 chiều mỗi khi người dùng mở lại app từ nền
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        const url = (appState?.settings?.gasUrl || '').trim();
+        if (url && appState?.settings?.autoTwoWaySync !== false) {
+          smartTwoWaySync(false);
+        }
+      }
+    });
+
     // =========================================================================
     // 11. KHỞI CHẠY ỨNG DỤNG KHI TẢI XONG TRANG
     // =========================================================================
@@ -6037,6 +6166,11 @@
       renderPosProductGrid();
       renderCartBar();
       switchMainTab(appState.ui.activeTab || 'pos');
+
+      const url = (appState?.settings?.gasUrl || '').trim();
+      if (url && appState?.settings?.autoTwoWaySync !== false) {
+        smartTwoWaySync(false);
+      }
     };
   </script>
 </body>
